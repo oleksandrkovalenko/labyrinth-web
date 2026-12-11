@@ -5,6 +5,7 @@ import { createScenery } from './scenery.js';
 import { MONSTERS, createMonsters } from './monsters.js';
 import { createSounds } from './sounds.js';
 import { createHud } from './hud.js';
+import { createProps, planDoors } from './props.js';
 import { createTouchControls, isTouchDevice } from './touch.js';
 
 const EYE_HEIGHT = 1.6;
@@ -29,12 +30,14 @@ export async function createGame(container) {
   renderer.autoClear = false;
   container.appendChild(renderer.domElement);
 
-  const scenery = await createScenery(scene, grid);
+  const doors = planDoors(grid);
+  const scenery = await createScenery(scene, grid, doors);
+  const props = await createProps(scene, grid, doors);
   const monsters = await createMonsters(
     scene, monsterCells(grid, Object.keys(MONSTERS).length));
   const sounds = await createSounds(monsters);
   const touch = isTouchDevice();
-  const hud = createHud(container, grid, monsters, touch);
+  const hud = createHud(container, grid, monsters, doors, touch);
 
   const resize = () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -110,6 +113,7 @@ export async function createGame(container) {
     const fresh = hud.update(dt, player);
     for (const monster of fresh) sounds.meet(monster, hud.found.size === monsters.length);
     sounds.update(dt, player);
+    props.update(dt, player, monsters);
     scenery.update(dt, camera);
   }
 
@@ -205,6 +209,6 @@ export async function createGame(container) {
   }
 
   return {
-    grid, scenery, monsters, sounds, hud, player, camera, walk, keys, update, render, press, run,
+    grid, scenery, props, monsters, sounds, hud, player, camera, walk, keys, update, render, press, run,
   };
 }

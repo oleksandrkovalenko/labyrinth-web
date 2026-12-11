@@ -1,7 +1,7 @@
 // The look of the maze: textures, sky, fog, torches and lighting moods.
 // The shaders work directly with screen (sRGB) colours, as the desktop game does.
 import * as THREE from 'three';
-import { CELL_SIZE } from './maze.js';
+import { CELL_SIZE, PILLAR, PILLAR_RADIUS } from './maze.js';
 
 export const WALL_HEIGHT = 3;
 const WALL_TEXTURES = { 1: 'stone_wall', 3: 'blue_wall', 7: 'red_wall' };
@@ -101,7 +101,11 @@ void main() {
   #endif
   vec4 world = modelMatrix * local;
   place = world.xyz;
-  facing = mat3(modelMatrix) * normal;
+  vec3 turned = normal;
+  #ifdef USE_INSTANCING
+    turned = mat3(instanceMatrix) * normal;
+  #endif
+  facing = normalize(mat3(modelMatrix) * turned);
   modelNormal = normal;
   modelPlace = position;
   uvs = uv * uvScale;
@@ -132,7 +136,7 @@ export function litMaterial(body, { uniforms = {}, functions = '', ...options } 
 }
 
 // Textured walls, a little darker where they meet the floor
-const surfaceMaterial = (map, uvScale = new THREE.Vector2(1, 1)) => litMaterial(`
+export const surfaceMaterial = (map, uvScale = new THREE.Vector2(1, 1)) => litMaterial(`
   vec3 base = texture2D(map, uvs).rgb;
   if (abs(direction.y) < 0.5) base *= mix(0.6, 1.0, smoothstep(0.0, 0.9, place.y));
   gl_FragColor = vec4(lit(base, place, direction), 1.0);
@@ -182,7 +186,7 @@ void main() {
 }
 `;
 
-function chooseTorches(grid) {
+function chooseTorches(grid, reserved) {
   const open = [];
   grid.forEach((values, row) => values.forEach((value, col) => {
     if (!value) open.push([col, row]);
@@ -190,12 +194,14 @@ function chooseTorches(grid) {
   const torches = [];
   while (open.length) {
     const [col, row] = open.splice(Math.floor(Math.random() * open.length), 1)[0];
+    if (reserved.has(`${col},${row}`)) continue;
     if (torches.some((t) => Math.abs(col - t.col) + Math.abs(row - t.row) < TORCH_SPACING)) continue;
     const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dc, dr]) => grid[row + dr][col + dc]);
     if (!walls.length) continue;
     const quarter = (col >= grid[0].length >> 1) + 2 * (row >= grid.length >> 1);
     const wall = walls[Math.floor(Math.random() * walls.length)];
-    torches.push({ col, row, wall, colour: TORCH_COLOURS[quarter] });
+    const host = grid[row + wall[1]][col + wall[0]]; // a wall or a pillar
+    torches.push({ col, row, wall, host, colour: TORCH_COLOURS[quarter] });
   }
   return torches;
 }
@@ -246,7 +252,7 @@ function makeLightmap(grid, torches) {
   return texture;
 }
 
-async function loadTexture(name) {
+export async function loadTexture(name) {
   const texture = await new THREE.TextureLoader().loadAsync(`assets/textures/${name}.png`);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = 8;
@@ -254,11 +260,11 @@ async function loadTexture(name) {
 }
 
 // Builds the floor, walls, sky and torches
-export async function createScenery(scene, grid) {
+export async function createScenery(scene, grid, doors = []) {
   const width = grid[0].length * CELL_SIZE;
   const depth = grid.length * CELL_SIZE;
   shared.mazeSize.value.set(width, depth);
-  const torches = chooseTorches(grid);
+  const torches = chooseTorches(grid, new Set(doors.map(({ col, row }) => `${col},${row}`)));
   shared.lightmap.value = makeLightmap(grid, torches);
 
   const floor = new THREE.Mesh(
@@ -305,8 +311,8 @@ export async function createScenery(scene, grid) {
   const holder = new THREE.BoxGeometry(0.1, 0.45, 0.1);
   const wood = flameMaterial([0.2, 0.13, 0.08]);
   const diamond = new THREE.OctahedronGeometry(0.5);
-  const flames = torches.map(({ col, row, wall, colour }) => {
-    const out = CELL_SIZE / 2 - 0.18;
+  const flames = torches.map(({ col, row, wall, host, colour }) => {
+    const out = host === PILLAR ? CELL_SIZE - PILLAR_RADIUS - 0.08 : CELL_SIZE / 2 - 0.18;
     const torch = new THREE.Group();
     torch.position.set((col + 0.5) * CELL_SIZE + wall[0] * out, 1.9,
       (row + 0.5) * CELL_SIZE + wall[1] * out);

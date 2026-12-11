@@ -6,6 +6,10 @@ export const CELL_SIZE = 3;
 export const PLAYER_RADIUS = 0.4;
 export const MONSTER_RADIUS = 0.45; // small enough for the player to squeeze past
 
+// A pillar takes one grid cell but is round, so you can walk close around it
+export const PILLAR = 9;
+export const PILLAR_RADIUS = 0.9;
+
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -43,6 +47,8 @@ export function generateMaze(width = 21, height = 21, extraOpenings = 25) {
     grid[row][col] = 0;
   }
 
+  const halls = carveHalls(grid);
+
   // Give the walls different colours
   for (const cells of grid) {
     for (let col = 0; col < width; col++) {
@@ -51,7 +57,40 @@ export function generateMaze(width = 21, height = 21, extraOpenings = 25) {
       cells[col] = chance < 6 ? 1 : chance < 8 ? 3 : 7;
     }
   }
+
+  // Big halls get rows of pillars, with a free walkway all the way round
+  for (const { col, row, w, h } of halls) {
+    if (w < 5 && h < 5) continue;
+    for (let j = 1; j < h - 1; j += 2) {
+      for (let i = 1; i < w - 1; i += 2) grid[row + j][col + i] = PILLAR;
+    }
+  }
   return grid;
+}
+
+const HALL_SIZES = [3, 5, 5, 7]; // in cells
+
+// Open up a few rectangles of the maze, away from the start and from each other
+function carveHalls(grid, wanted = 4) {
+  const width = grid[0].length;
+  const height = grid.length;
+  const halls = [];
+  for (let attempt = 0; attempt < 100 && halls.length < wanted; attempt++) {
+    const w = pick(HALL_SIZES);
+    const h = pick(HALL_SIZES);
+    const col = 1 + 2 * Math.floor(Math.random() * (Math.floor((width - w - 2) / 2) + 1));
+    const row = 1 + 2 * Math.floor(Math.random() * (Math.floor((height - h - 2) / 2) + 1));
+    if (col + w > width - 1 || row + h > height - 1) continue;
+    if (col <= 4 && row <= 4) continue; // keep the start as it is
+    // Leave at least two cells of wall between halls
+    if (halls.some((o) => col < o.col + o.w + 2 && o.col < col + w + 2
+      && row < o.row + o.h + 2 && o.row < row + h + 2)) continue;
+    for (let r = row; r < row + h; r++) {
+      for (let c = col; c < col + w; c++) grid[r][c] = 0;
+    }
+    halls.push({ col, row, w, h });
+  }
+  return halls;
 }
 
 export const cellOf = (x, z) => [Math.floor(x / CELL_SIZE), Math.floor(z / CELL_SIZE)];
@@ -60,7 +99,12 @@ export const centreOf = ([col, row]) => [(col + 0.5) * CELL_SIZE, (row + 0.5) * 
 
 export function isWall(grid, x, z) {
   const [col, row] = cellOf(x, z);
-  return grid[row]?.[col] !== 0;
+  const value = grid[row]?.[col];
+  if (value === PILLAR) {
+    const [centreX, centreZ] = centreOf([col, row]);
+    return Math.hypot(x - centreX, z - centreZ) < PILLAR_RADIUS;
+  }
+  return value !== 0;
 }
 
 // Check the four corners of the player's square footprint

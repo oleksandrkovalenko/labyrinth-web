@@ -7,7 +7,7 @@ const ARROW_TURN_RATE = 10;
 const MAP_CELL = 10; // pixels
 const MAP_COLOURS = {
   unknown: '#14141c', seen: '#6e695f', visited: '#d2c396', monster: '#e628c8', found: '#28dc50',
-  1: '#5a5a64', 3: '#2850dc', 7: '#c83c32',
+  1: '#5a5a64', 3: '#2850dc', 7: '#c83c32', 9: '#8c8c96', door: '#a06a2c',
 };
 
 function buildArrow() {
@@ -37,7 +37,8 @@ function element(parent, style, text = '') {
   return node;
 }
 
-export function createHud(container, grid, monsters, touch = false) {
+export function createHud(container, grid, monsters, doors = [], touch = false) {
+  const doorKeys = new Set(doors.map(({ col, row }) => `${col},${row}`));
   // The arrow has its own scene, drawn over the maze
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 10);
@@ -84,7 +85,8 @@ export function createHud(container, grid, monsters, touch = false) {
       const [col, row] = key.split(',').map(Number);
       const value = grid[row][col];
       pen.fillStyle = value ? MAP_COLOURS[value]
-        : MAP_COLOURS[visited.has(key) ? 'visited' : 'seen'];
+        : doorKeys.has(key) ? MAP_COLOURS.door
+          : MAP_COLOURS[visited.has(key) ? 'visited' : 'seen'];
       pen.fillRect(col * MAP_CELL, row * MAP_CELL, MAP_CELL, MAP_CELL);
     }
     for (const monster of monsters) {

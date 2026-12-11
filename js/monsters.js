@@ -34,7 +34,7 @@ export const MONSTERS = {
   },
   donkey_monster: {
     speed: 0.6, sway: 6, wiggle: 8, walk: 1.4,
-    lid: [196, 193, 188], pointed: false, blinkTime: 0.18,
+    lid: [160, 133, 120], pointed: false, blinkTime: 0.18,
     eyes: [[-0.18, 1.713, 0.072, 0.083, 0, 0.021], [-0.015, 1.732, 0.065, 0.072, 0, 0.024]],
   },
   octopus_monster: {
@@ -44,7 +44,7 @@ export const MONSTERS = {
   },
   alien_plant_monster: {
     speed: 0.25, breathe: 0.05, sway: 9, turn: 0.8, walk: 0.6,
-    lid: [196, 193, 188], pointed: false, blinkTime: 0.25,
+    lid: [112, 142, 56], pointed: false, blinkTime: 0.25,
     eyes: [
       [0.214, 2.196, 0.066, 0.066, 0, 0.011], [-0.26, 1.974, 0.068, 0.068, 0, 0.016],
       [0.536, 2.006, 0.066, 0.066, 0, 0.02], [-0.406, 1.386, 0.074, 0.074, 0, 0.01],
@@ -58,7 +58,7 @@ export const MONSTERS = {
   },
   robot_rabbit_monster: {
     speed: 0.5, breathe: 0.015, sway: 5, wiggle: 15, turn: 6, jerky: 5, walk: 1.3,
-    lid: [126, 124, 120], pointed: false, blinkTime: 0.12,
+    lid: [128, 160, 184], pointed: false, blinkTime: 0.12,
     eyes: [[-0.101, 1.632, 0.042, 0.042, 0, -0.276], [0.129, 1.633, 0.042, 0.042, 0, -0.276]],
   },
 };

@@ -5,11 +5,13 @@ import { createScenery } from './scenery.js';
 import { MONSTERS, createMonsters } from './monsters.js';
 import { createSounds } from './sounds.js';
 import { createHud } from './hud.js';
+import { createTouchControls, isTouchDevice } from './touch.js';
 
 const EYE_HEIGHT = 1.6;
 const MOVE_SPEED = 6;
 const TURN_SPEED = 2.1; // radians per second, arrow keys
 const MOUSE_SENSITIVITY = 0.0022;
+const TOUCH_SENSITIVITY = 0.006;
 // Walking motion
 const STEP_LENGTH = 2.2;
 const SWAY_SIDEWAYS = 0.09;
@@ -31,12 +33,15 @@ export async function createGame(container) {
   const monsters = await createMonsters(
     scene, monsterCells(grid, Object.keys(MONSTERS).length));
   const sounds = await createSounds(monsters);
-  const hud = createHud(container, grid, monsters);
+  const touch = isTouchDevice();
+  const hud = createHud(container, grid, monsters, touch);
 
   const resize = () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
     for (const view of [camera, hud.camera]) {
       view.aspect = window.innerWidth / window.innerHeight;
+      // A tall narrow screen needs a wider view to see to the sides
+      view.fov = view.aspect < 1 ? 75 : 60;
       view.updateProjectionMatrix();
     }
   };
@@ -51,6 +56,8 @@ export async function createGame(container) {
     pitch: 0,
   };
   const keys = new Set();
+  const stick = { forward: 0, strafe: 0 }; // replaced by the touch joystick
+  let move = stick;
   const walk = { stride: 0.5, steps: 0, amount: 0, shake: true };
 
   // Counts footsteps and moves the view as if walking
@@ -83,11 +90,12 @@ export async function createGame(container) {
     player.yaw += (held('ArrowLeft') - held('ArrowRight')) * TURN_SPEED * dt;
 
     const [oldX, oldZ] = [player.x, player.z];
-    const forward = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
-    const strafe = held('KeyD') - held('KeyA');
+    const forward = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') + move.forward;
+    const strafe = held('KeyD') - held('KeyA') + move.strafe;
     const length = Math.hypot(forward, strafe);
     if (length) {
-      const step = (MOVE_SPEED * dt) / length;
+      // A joystick pushed only part of the way walks slower
+      const step = (MOVE_SPEED * dt) / Math.max(1, length);
       const sin = Math.sin(player.yaw);
       const cos = Math.cos(player.yaw);
       movePlayer(grid, player, monsters,
@@ -112,7 +120,19 @@ export async function createGame(container) {
     renderer.render(hud.scene, hud.camera);
   }
 
+  // iPhone browsers have no full screen for web pages, so this does nothing there
+  function fullScreen(on) {
+    const page = document.documentElement;
+    const current = document.fullscreenElement || document.webkitFullscreenElement;
+    if (on === Boolean(current)) return;
+    const change = on
+      ? page.requestFullscreen || page.webkitRequestFullscreen
+      : document.exitFullscreen || document.webkitExitFullscreen;
+    change?.call(on ? page : document)?.catch(() => {}); // refused: play in the window
+  }
+
   function press(code) {
+    if (code === 'KeyF') fullScreen(!(document.fullscreenElement || document.webkitFullscreenElement));
     if (code === 'KeyM') hud.toggleMap();
     if (code === 'KeyN') sounds.toggle();
     if (code === 'KeyB') walk.shake = !walk.shake;
@@ -122,21 +142,49 @@ export async function createGame(container) {
   function run(message) {
     const canvas = renderer.domElement;
     let playing = false;
-    message.innerHTML = 'Click to play<br>Find all the monsters. The arrow shows the way.';
-    message.addEventListener('click', () => canvas.requestPointerLock());
-    document.addEventListener('pointerlockchange', () => {
-      playing = document.pointerLockElement === canvas;
+    let controls = null;
+
+    function setPlaying(value) {
+      playing = value;
       message.hidden = playing;
       keys.clear();
+      controls?.show(playing);
       if (playing) sounds.resume();
       else sounds.suspend();
-    });
-    document.addEventListener('mousemove', (event) => {
-      if (!playing) return;
-      player.yaw -= event.movementX * MOUSE_SENSITIVITY;
-      player.pitch = THREE.MathUtils.clamp(
-        player.pitch - event.movementY * MOUSE_SENSITIVITY, -1.4, 1.4);
-    });
+    }
+
+    function turn(dx, dy, sensitivity) {
+      player.yaw -= dx * sensitivity;
+      player.pitch = THREE.MathUtils.clamp(player.pitch - dy * sensitivity, -1.4, 1.4);
+    }
+
+    if (touch) {
+      // No pointer lock on phones: a tap starts and the Pause button stops
+      controls = createTouchControls(container, {
+        onLook: (dx, dy) => turn(dx, dy, TOUCH_SENSITIVITY),
+        onPress: press,
+        onPause: () => setPlaying(false),
+      });
+      move = controls.move;
+      message.innerHTML = 'Tap to play<br>Find all the monsters. The arrow shows the way.<br>'
+        + 'Left thumb: walk · Right thumb: look';
+      message.addEventListener('click', () => {
+        fullScreen(true);
+        setPlaying(true);
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) setPlaying(false);
+      });
+    } else {
+      message.innerHTML = 'Click to play<br>Find all the monsters. The arrow shows the way.';
+      message.addEventListener('click', () => canvas.requestPointerLock());
+      document.addEventListener('pointerlockchange', () => {
+        setPlaying(document.pointerLockElement === canvas);
+      });
+      document.addEventListener('mousemove', (event) => {
+        if (playing) turn(event.movementX, event.movementY, MOUSE_SENSITIVITY);
+      });
+    }
     window.addEventListener('keydown', (event) => {
       if (!playing) return;
       keys.add(event.code);
@@ -151,7 +199,7 @@ export async function createGame(container) {
     renderer.setAnimationLoop(() => {
       // A long frame must not jump through a wall
       const dt = Math.min(clock.getDelta(), 0.05);
-      if (playing) update(dt); // paused while the mouse is free
+      if (playing) update(dt); // not while paused
       render();
     });
   }

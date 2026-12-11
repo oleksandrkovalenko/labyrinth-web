@@ -2,10 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Labyrinth Game</title>
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #111; }
+    body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     canvas { display: block; }
     #message {
       position: fixed; inset: 0; display: flex; align-items: center;

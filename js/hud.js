@@ -37,7 +37,7 @@ function element(parent, style, text = '') {
   return node;
 }
 
-export function createHud(container, grid, monsters) {
+export function createHud(container, grid, monsters, touch = false) {
   // The arrow has its own scene, drawn over the maze
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 10);
@@ -48,15 +48,19 @@ export function createHud(container, grid, monsters) {
   tilt.add(arrow);
   scene.add(tilt);
 
-  element(container, 'left:12px;top:10px;max-width:calc(100% - 38vh)',
-    'WASD / arrows: move · Mouse: look · M: map · N: sound · B: shake · L: light · Esc: pause');
+  // Touch screens have labelled buttons instead of keys
+  if (!touch) {
+    element(container, 'left:12px;top:10px;max-width:calc(100% - 38vh)',
+      'WASD / arrows: move · Mouse: look · M: map · N: sound · B: shake · L: light · F: full screen · Esc: pause');
+  }
   const counter = element(container, 'left:0;right:0;bottom:14px;text-align:center;font-size:18px');
   const notice = element(container, 'left:0;right:0;top:14%;text-align:center;font-size:26px');
 
   const map = document.createElement('canvas');
   map.width = grid[0].length * MAP_CELL;
   map.height = grid.length * MAP_CELL;
-  map.style.cssText = 'position:fixed;right:12px;top:12px;width:34vh;height:34vh;pointer-events:none';
+  map.style.cssText = `position:fixed;right:12px;top:${touch ? 60 : 12}px;`
+    + 'width:34vmin;height:34vmin;pointer-events:none';
   container.appendChild(map);
   const pen = map.getContext('2d');
 

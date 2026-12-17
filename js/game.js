@@ -13,6 +13,12 @@ const MOVE_SPEED = 6;
 const TURN_SPEED = 2.1; // radians per second, arrow keys
 const MOUSE_SENSITIVITY = 0.0022;
 const TOUCH_SENSITIVITY = 0.006;
+
+// Counts something anonymously with GoatCounter. Does nothing when the page has
+// no counter, or when it is blocked, and GoatCounter skips localhost by itself.
+const track = (name, title) => window.goatcounter?.count?.({ path: name, title, event: true });
+const PRIVACY_NOTE = '<br><small style="opacity:0.6">Visits are counted anonymously '
+  + '(GoatCounter, no cookies).</small>';
 // Walking motion
 const STEP_LENGTH = 2.2;
 const SWAY_SIDEWAYS = 0.09;
@@ -112,6 +118,7 @@ export async function createGame(container) {
 
     const fresh = hud.update(dt, player);
     for (const monster of fresh) sounds.meet(monster, hud.found.size === monsters.length);
+    if (fresh.length && hud.found.size === monsters.length) track('all-found', 'Found all monsters');
     sounds.update(dt, player);
     props.update(dt, player, monsters);
     scenery.update(dt, camera);
@@ -147,9 +154,14 @@ export async function createGame(container) {
     const canvas = renderer.domElement;
     let playing = false;
     let controls = null;
+    let started = false;
 
     function setPlaying(value) {
       playing = value;
+      if (playing && !started) {
+        started = true;
+        track('play', 'Started playing');
+      }
       message.hidden = playing;
       keys.clear();
       controls?.show(playing);
@@ -171,7 +183,7 @@ export async function createGame(container) {
       });
       move = controls.move;
       message.innerHTML = 'Tap to play<br>Find all the monsters. The arrow shows the way.<br>'
-        + 'Left thumb: walk · Right thumb: look';
+        + 'Left thumb: walk · Right thumb: look' + PRIVACY_NOTE;
       message.addEventListener('click', () => {
         fullScreen(true);
         setPlaying(true);
@@ -180,7 +192,8 @@ export async function createGame(container) {
         if (document.hidden) setPlaying(false);
       });
     } else {
-      message.innerHTML = 'Click to play<br>Find all the monsters. The arrow shows the way.';
+      message.innerHTML = 'Click to play<br>Find all the monsters. The arrow shows the way.'
+        + PRIVACY_NOTE;
       message.addEventListener('click', () => canvas.requestPointerLock());
       document.addEventListener('pointerlockchange', () => {
         setPlaying(document.pointerLockElement === canvas);
